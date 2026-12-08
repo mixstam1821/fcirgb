@@ -3,7 +3,7 @@
 **Turns MTG FCI Level-1c chunk files into georeferenced RGB composites and calibrated channels, fast.**
 
 One binary, written in Rust. No Python, no satpy, no server. Point it at a folder of FCI `.nc` files and choose a composite such as `dust` or `airmass`, or a single channel such as `ir_105`.
-
+![fcirgb logo](Screenshot_20261208_235706.png)
 * **Projections:** Web-Mercator (for web maps), lat/lon, or the satellite's own geostationary view with no resampling.
 * **Formats:** PNG (optionally with a world file) or GeoTIFF that opens directly in QGIS and GDAL.
 * **Daytime composites:** optional solar-zenith correction, and blending into a night composite across the day/night line.
