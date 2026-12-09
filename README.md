@@ -7,11 +7,11 @@ One binary, written in Rust. No Python, no satpy, no server. Point it at a folde
 ![fcirgb logo](Screenshot_20261208_235706.png)
 <p align="center">
   <img src="https://github.com/user-attachments/assets/da86d13b-d5f7-4c43-ae1a-65ab0da1db50" width="300" alt="gif1">
-   <img src="https://github.com/user-attachments/assets/2ab23c6e-d9cf-4f8f-a13d-b90a1fb3444b" width="300" alt="gif1">
-   <img src="assets/Screenshot_20261209_153938.png" width="300" alt="gif1">
-  
+   <img src="https://github.com/user-attachments/assets/2ab23c6e-d9cf-4f8f-a13d-b90a1fb3444b" width="300" alt="gif1">  
 </p>
-
+<p align="center">
+   <img src="assets/Screenshot_20261209_154341.png" width="600" alt="gif1">
+</p>
 * **Fast:** a full-disk `dust` composite in about 0.4 s, and three composites in about 1 s. That is roughly 60× faster than satpy's nearest-neighbour resampler, with 4–7× less memory (see [Benchmarks](#benchmarks)).
 * **Projections:** Web-Mercator (for web maps), lat/lon, or the satellite's own geostationary view with no resampling.
 * **Formats:** PNG (optionally with a world file) or GeoTIFF that opens directly in QGIS and GDAL.
