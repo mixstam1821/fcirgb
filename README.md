@@ -17,7 +17,7 @@ One binary, written in Rust. No Python, no satpy, no server. Point it at a folde
 fcirgb render dust ./slot -o out/
 ```
 
-It is used by [`fci-export`](https://github.com/mixstam1821/fci-export) (download and batch front-end) and by [Xenia](https://github.com/mixstam1821/xenia), but it works on its own.
+Originally, it was created to be used by [Xenia](https://github.com/mixstam1821/xenia) to build the png images in Mercator projection in order to be correctly placed on the 3D globe. Now, after all improvements and additions, it works on its own.
 
 ---
 
