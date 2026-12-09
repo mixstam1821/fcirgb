@@ -5,6 +5,7 @@
 One binary, written in Rust. No Python, no satpy, no server. Point it at a folder of FCI `.nc` files and choose a composite such as `dust` or `airmass`, or a single channel such as `ir_105`.
 
 ![fcirgb logo](Screenshot_20261208_235706.png)
+![gif1](https://github.com/user-attachments/assets/da86d13b-d5f7-4c43-ae1a-65ab0da1db50)
 
 * **Fast:** a full-disk `dust` composite in about 0.4 s, and three composites in about 1 s. That is roughly 60× faster than satpy's nearest-neighbour resampler, with 4–7× less memory (see [Benchmarks](#benchmarks)).
 * **Projections:** Web-Mercator (for web maps), lat/lon, or the satellite's own geostationary view with no resampling.
