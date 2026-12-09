@@ -263,6 +263,7 @@ fcirgb --help
 | `--line-width PX` | `1` | Line width in pixels. |
 | `--overlay-detail 50m\|10m` | auto | Natural Earth scale (auto: 10m below 3 km pixels). |
 | `--label[=TEXT]` | off | Text box bottom-left; `{composite}` `{time}` `{timestamp}`. |
+| `--label-color[=TEXT]` | black | Text color ; `in format: red or "#ff00ff"`. |
 | `--gif` / `--mp4` | off | One animation per composite across all slots (`--mp4` needs ffmpeg). |
 | `--fps N` | `4` | Animation speed. |
 | `--no-frames` | off | With `--gif`/`--mp4`: don't write the single images. |
