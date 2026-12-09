@@ -6,6 +6,7 @@ One binary, written in Rust. No Python, no satpy, no server. Point it at a folde
 
 ![fcirgb logo](Screenshot_20261208_235706.png)
 
+* **Fast:** a full-disk `dust` composite in about 0.4 s, and three composites in about 1 s. That is roughly 60× faster than satpy's nearest-neighbour resampler, with 4–7× less memory (see [Benchmarks](#benchmarks)).
 * **Projections:** Web-Mercator (for web maps), lat/lon, or the satellite's own geostationary view with no resampling.
 * **Formats:** PNG (optionally with a world file) or GeoTIFF that opens directly in QGIS and GDAL.
 * **Daytime composites:** optional solar-zenith correction, and blending into a night composite across the day/night line.
@@ -33,6 +34,36 @@ It is used by [`fci-export`](https://github.com/mixstam1821/fci-export) (downloa
 The sun position for `--sunz` and `--night` is computed per pixel from the slot time.
 
 This is inverse mapping: no KD-tree, no PROJ, and no intermediate reprojected arrays.
+
+---
+
+## Benchmarks
+
+One real MTG FCI full-disk slot (FDHSI, 2026-12-07 11:50 UTC), Web-Mercator output of the full disk (`--bbox=-81,-81,81,81`) at 8.8 km pixels (about 2049 × 3685 px), on an Intel Core i7-1255U (12 threads, 31 GB RAM). Median of 3 runs after one warm-up run. Time is the **whole process** (start-up, reading, rendering and PNG writing); memory is the peak resident set size.
+
+| Engine | 1 composite (`dust`) | 3 composites (`dust`, `airmass`, `ash`) | Peak memory (3 composites) | PNG size (3 composites) |
+|---|---:|---:|---:|---:|
+| satpy + pyresample, nearest | 25.3 s | 66.5 s | 3.2 GB | 31.9 MB |
+| satpy + pyresample, kdtree ¹ | 11.9 s | 25.6 s | 3.4 GB | 20.6 MB |
+| numba port (nearest) | 2.00 s | 3.32 s | 1.1 GB | 37.8 MB |
+| C++ port (nearest) | 1.70 s | 3.68 s | 1.5 GB | 47.0 MB |
+| **fcirgb (nearest)** | **0.42 s** | **0.98 s** | **0.8 GB** | 65.9 MB ² |
+| fcirgb (bilinear) | 0.56 s | 1.44 s | 0.8 GB | 67.6 MB ² |
+
+¹ The kdtree path in `fci_export.py` first shrinks the source to 2048 × 2048 pixels, so it does less work than the other engines, which read the full 5568 × 5568 channels. The nearest-neighbour row is the like-for-like satpy comparison.
+² fcirgb defaults to `--compress fast`, which writes quickly but gives larger files; use `--compress best` for smaller files (the pixels are identical, PNG compression is lossless). The numba and C++ ports use heavier compression by default, which is part of why their PNGs are smaller and their write times longer.
+
+**Result.** For this slot, fcirgb is about 60× (one composite) to 68× (three composites) faster than satpy's nearest resampler, 26–28× faster than the satpy kdtree path, about 4× faster than the numba and C++ ports of the same algorithm, and needs 4–7× less memory than satpy. Three composites cost only about 2.3× one composite, because the channels are read once and shared.
+
+**Agreement with the ports.** The numba and C++ ports are pixel-identical to fcirgb (nearest): 0 differing pixels, 0 alpha mismatches. The speed differences therefore come from the implementation, not from a different result. The satpy nearest resampler gives slightly different pixels (2.4 % of the alpha values differ, mean RGB difference about 2.8 out of 255) because it uses its own grid and resampling conventions. This shows that the engines differ, not which one is closer to the truth; for that, check coastlines against a base map (see [Real-data check](#good-to-know)).
+
+**Limits of this benchmark.** One slot, one machine, IR/WV composites only, at a coarse 8.8 km pixel size, with a warm file cache. Results will differ on other hardware and for visible composites or finer pixel sizes. Please open an issue if you see very different numbers.
+
+**Reproduce it.** The script, the numba and C++ ports and the raw results are in [`benchmarks/`](benchmarks/):
+
+```bash
+SLOT="/path/to/unzipped/slot" bash benchmarks/benchmark.sh
+```
 
 ---
 
@@ -67,7 +98,12 @@ fcirgb --version
 
 ## Get data
 
-Download **MTG FCI L1C Normal Resolution (FDHSI), 0°** from the EUMETSAT Data Store, collection `EO:EUM:DAT:0662`. Use the web UI, `eumdac`, or [`fci-export`](https://github.com/mixstam1821/fci-export). Each product is one 10-minute slot, delivered as a zip: unzip it into a folder and pass that folder to fcirgb.
+Download **MTG FCI L1C Normal Resolution (FDHSI), 0°** from the EUMETSAT Data Store, collection `EO:EUM:DAT:0662`. Use the web UI, `eumdac`, the small download-only script [`tools/fci_download.py`](tools/fci_download.py) (needs `eumdac` and `python-dotenv`, and `EUMETSAT_KEY` / `EUMETSAT_SECRET` in a `.env` file), or [`fci-export`](https://github.com/mixstam1821/fci-export). Each product is one 10-minute slot, delivered as a zip: unzip it into a folder and pass that folder to fcirgb.
+
+```bash
+python tools/fci_download.py --start 2026-12-07T06:00 --end 2026-12-07T12:00 --freq 1h
+fcirgb render dust downloaded_fci/ -o out/
+```
 
 For 500 m data, also download **FCI L1C High Resolution (HRFI), 0°**, collection `EO:EUM:DAT:0665` (see [HRFI](#hrfi-500-m) below).
 
@@ -232,7 +268,7 @@ fcirgb --help
 | `--no-frames` | off | With `--gif`/`--mp4`: don't write the single images. |
 | `--no-hrfi` | off | Ignore HRFI files. |
 | `--resample nearest\|bilinear` | `nearest` | Sampling of the source grid. Bilinear skips missing neighbours. |
-| `--compress fast\|default\|best` | `fast` | PNG / GeoTIFF compression. Always lossless; only file size and write time change. |
+| `--compress fast\|default\|best` | `fast` | PNG / GeoTIFF compression. Always lossless; only file size and write time change. `fast` is the quickest but gives the largest files; `best` gives the smallest. |
 | `--name-template T` | `{seq}_{composite}_{timestamp}_{west}_{south}_{east}_{north}.png` | Output file name; see below. |
 | `--seq-start N` | `1` | First `{seq}` number. |
 | `--seq-width N` | `3` | Zero padding of `{seq}` (`3` → `001`). |
@@ -312,8 +348,8 @@ IR/WV values are in K; VIS/NIR values are reflectance in %. Stretch: `out = clam
 ## Good to know
 
 * **Memory:** only the part of each channel that `--bbox` needs is kept. For the full disk, each 2 km channel (IR/WV) takes ~125 MB, each 1 km channel ~500 MB and each 500 m HRFI channel ~2 GB; `dust` needs ~0.4 GB and `natural_color` ~1.5 GB. A regional render needs much less (a 25° x 25° box: under 0.2 GB). A float GeoTIFF needs another 4 bytes per output pixel.
-* **File size:** GeoTIFFs larger than 2 GB are refused (no BigTIFF); use a larger `--res` or a smaller `--bbox`.
-* **Speed:** reading is most of the run time. A smaller `--bbox` is faster because fewer chunks are read. Rendering several composites in one call shares the read.
+* **File size:** GeoTIFFs larger than 2 GB are refused (no BigTIFF); use a larger `--res` or a smaller `--bbox`. PNGs are larger with the default `--compress fast`; use `--compress best` to shrink them (slower to write, same pixels).
+* **Speed:** reading is fast (a full-disk IR composite is read in about 0.2–0.3 s); most of the time goes into rendering the output pixels and writing the PNG, so a larger `--res` or a smaller `--bbox` is faster because there are fewer pixels to compute (and fewer chunks to read). Rendering several composites in one call shares the read.
 * **Check a new data source:** run `fcirgb info <file>`. Every channel should say `path=direct`. `fallback` still works but is slower; please open an issue with the `info` output.
 * **Real-data check:** drag a GeoTIFF (or a PNG made with `--world-file`) into QGIS over a base map. Coastlines should line up, in every projection. See [docs/DATA.md](docs/DATA.md).
 
