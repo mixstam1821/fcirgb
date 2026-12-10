@@ -75,6 +75,13 @@ SLOT="/path/to/unzipped/slot" bash benchmarks/benchmark.sh
 
 ## Install
 
+Prebuilt binary (Linux x86_64)
+Download from Releases, then:
+```bash
+  tar xzf fcirgb-v0.7.0-x86_64-linux.tar.gz
+  ./fcirgb-v0.7.0-x86_64-linux/fcirgb --version
+```
+
 You need **Rust 1.85+** ([rustup](https://rustup.rs)) and the **HDF5** development library.
 
 ```bash
