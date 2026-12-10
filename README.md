@@ -104,7 +104,7 @@ fcirgb --version
 
 ## Get data
 
-Download **MTG FCI L1C Normal Resolution (FDHSI), 0°** from the EUMETSAT Data Store, collection `EO:EUM:DAT:0662`. Use the web UI, `eumdac`, the small download-only script [`tools/fci_download.py`](tools/fci_download.py) (needs `eumdac` and `python-dotenv`, and `EUMETSAT_KEY` / `EUMETSAT_SECRET` in a `.env` file), or [`fci-export`](https://github.com/mixstam1821/fci-export). Each product is one 10-minute slot, delivered as a zip: unzip it into a folder and pass that folder to fcirgb.
+Download **MTG FCI L1C Normal Resolution (FDHSI), 0°** from the EUMETSAT Data Store, collection `EO:EUM:DAT:0662`. Use the web UI, `eumdac`, the small download-only script [`tools/fci_download.py`](tools/fci_download.py) (needs `eumdac` and `python-dotenv`, and `EUMETSAT_KEY` / `EUMETSAT_SECRET` in a `.env` file), or [`fci-export`](https://github.com/mixstam1821/fcirgb/blob/main/tools/fci_export.py). Each product is one 10-minute slot, delivered as a zip: unzip it into a folder and pass that folder to fcirgb.
 
 ```bash
 python tools/fci_download.py --start 2026-12-07T06:00 --end 2026-12-07T12:00 --freq 1h
