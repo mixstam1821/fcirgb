@@ -3963,7 +3963,7 @@ mod tests {
         assert!(to_pixel(&m, 0.0, 89.0).is_none());
         let (x, y) = to_pixel(&m, -10.0, 10.0).unwrap();
         assert!(x.abs() < 1e-9 && y.abs() < 1.0);
-        assert_eq!(pretty_time(&Some("20260620120000".into())), "2026-06-20 12:00 UTC");
+        assert_eq!(pretty_time(&Some("20260620120000".into())), "2026-06-20\n12:00 UTC");
     }
 
     #[test]
