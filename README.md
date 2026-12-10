@@ -207,7 +207,7 @@ fcirgb render dust ./slot -o out/ --lines my_regions.geojson --lines-color "#ff0
 * Coastlines and borders come from [Natural Earth](https://www.naturalearthdata.com) (public domain), built into the binary at 1:50m and 1:10m. 1:10m is used automatically for pixels finer than 3 km; force one with `--overlay-detail 50m|10m`.
 * Colours: a name (`yellow white black red green blue cyan magenta orange grey`) or `#RRGGBB` / `#RRGGBBAA`. Defaults: coastlines yellow, borders white, grid light grey (`--grid-color`), your lines cyan.
 * `--lines` reads any GeoJSON with lines or polygons (e.g. Natural Earth rivers, your regions); repeat it for several files.
-* `--label` writes a text box in the bottom-left. Placeholders: `{composite}`, `{time}` (`2026-06-20 12:00 UTC`), `{timestamp}`. The default is `MTG FCI  {composite}  {time}`.
+* `--label` writes a text box in the bottom-left. Placeholders: `{composite}`, `{time}` (`2026-06-20\n12:00 UTC`), `{timestamp}`. The default is `MTG FCI  {composite}  {time}`.
 * Overlays work in all projections and formats (PNG, RGBA GeoTIFF, animations). They are not drawn on single-channel data.
 
 ### Animation
@@ -269,7 +269,7 @@ fcirgb --help
 | `--line-width PX` | `1` | Line width in pixels. |
 | `--overlay-detail 50m\|10m` | auto | Natural Earth scale (auto: 10m below 3 km pixels). |
 | `--label[=TEXT]` | off | Text box bottom-left; `{composite}` `{time}` `{timestamp}`. |
-| `--label-color[=TEXT]` | black | Text color ; `in format: red or "#ff00ff"`. |
+| `--label-color[=TEXT]` | black | Text color ; `example: red or "#ff00ff"`. |
 | `--gif` / `--mp4` | off | One animation per composite across all slots (`--mp4` needs ffmpeg). |
 | `--fps N` | `4` | Animation speed. |
 | `--no-frames` | off | With `--gif`/`--mp4`: don't write the single images. |
