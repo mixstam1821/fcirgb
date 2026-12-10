@@ -1,0 +1,3 @@
+benchmarks/** linguist-vendored
+tests/**/*.py linguist-vendored
+tools/** linguist-vendored
