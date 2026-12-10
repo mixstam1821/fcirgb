@@ -11,6 +11,8 @@ script (or from real environment variables).
 Examples
   python fci_download.py --start 2026-12-07T07:00 --end 2026-12-08T16:00 --freq 1h
   python fci_download.py --hours-back 6 --freq 30m
+  python fci_download.py --product hrfi --start 2026-12-07T11:00 --end 2026-12-07T12:00   # 500 m data
+  python fci_download.py --product both --start 2026-12-07T11:00 --end 2026-12-07T12:00    # FDHSI + HRFI
   python fci_download.py --start 2026-12-07T07:00 --end 2026-12-07T12:00 --out-dir /data/fci --keep-zip
 """
 import argparse
@@ -28,7 +30,10 @@ from dotenv import load_dotenv
 load_dotenv()
 EUMETSAT_KEY = os.getenv("EUMETSAT_KEY", "")
 EUMETSAT_SECRET = os.getenv("EUMETSAT_SECRET", "")
-FCI_NR_COLLECTION = "EO:EUM:DAT:0662"
+COLLECTIONS = {
+    "fdhsi": "EO:EUM:DAT:0662",   # FCI L1C Normal Resolution (1 km / 2 km)
+    "hrfi":  "EO:EUM:DAT:0665",   # FCI L1C High Resolution (500 m / 1 km): vis_06, nir_22, ir_38, ir_105
+}
 
 
 def parse_freq(s: str) -> timedelta:
@@ -47,13 +52,13 @@ def time_steps(start, end, step):
     return out
 
 
-def download_one_slot(window_start, window_end, label, out_dir: Path, keep_zip=False):
+def download_one_slot(window_start, window_end, label, out_dir: Path, collection_id, keep_zip=False):
     import eumdac
 
     print(f"\n{'─'*60}\n  {label}  {window_start:%Y-%m-%dT%H:%M} → {window_end:%Y-%m-%dT%H:%M} UTC\n{'─'*60}")
     try:
         token = eumdac.AccessToken((EUMETSAT_KEY, EUMETSAT_SECRET))
-        collection = eumdac.DataStore(token).get_collection(FCI_NR_COLLECTION)
+        collection = eumdac.DataStore(token).get_collection(collection_id)
         products = list(collection.search(dtstart=window_start, dtend=window_end))
     except Exception as e:
         print(f"  ✗ EUMETSAT search error: {e}")
@@ -104,6 +109,8 @@ def main():
     ap.add_argument("--freq", default="1h", help="Step between slots: 30m, 1h, 6h, 1d … (default 1h)")
     ap.add_argument("--out-dir", default="./downloaded_fci",
                     help="Where slot folders are stored (default ./downloaded_fci)")
+    ap.add_argument("--product", choices=["fdhsi", "hrfi", "both"], default="fdhsi",
+                    help="fdhsi = normal resolution (default); hrfi = high resolution 500 m; both = download both")
     ap.add_argument("--keep-zip", action="store_true", help="Keep the .zip after unzipping")
     args = ap.parse_args()
 
@@ -125,11 +132,13 @@ def main():
     windows = time_steps(start, end, parse_freq(args.freq))
     print(f"FCI download: {len(windows)} step(s), {start:%Y-%m-%dT%H:%M} → {end:%Y-%m-%dT%H:%M} UTC → {out_dir.resolve()}")
 
+    products = ["fdhsi", "hrfi"] if args.product == "both" else [args.product]
     ok = 0
-    for i, (ws, we) in enumerate(windows, 1):
-        if download_one_slot(ws, we, f"[{i}/{len(windows)}]", out_dir, args.keep_zip):
-            ok += 1
-    print(f"\nDone: {ok}/{len(windows)} slot(s) available in {out_dir.resolve()}")
+    for prod in products:
+        for i, (ws, we) in enumerate(windows, 1):
+            if download_one_slot(ws, we, f"{prod} [{i}/{len(windows)}]", out_dir, COLLECTIONS[prod], args.keep_zip):
+                ok += 1
+    print(f"\nDone: {ok}/{len(windows) * len(products)} slot(s) available in {out_dir.resolve()}")
 
 
 if __name__ == "__main__":
