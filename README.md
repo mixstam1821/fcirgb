@@ -392,4 +392,4 @@ cargo build --release && pytest -q            # 71 end-to-end tests against nump
 
 ## License
 
-MIT. Copyright (c) 2026 Michael Stamatis.
+MIT. Copyright (c) 2026 Dr. Michael Stamatis.
