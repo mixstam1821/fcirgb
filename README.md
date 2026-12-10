@@ -390,12 +390,6 @@ pip install -r requirements-dev.txt
 cargo build --release && pytest -q            # 71 end-to-end tests against numpy + pyproj, GDAL (rasterio), pvlib and ffprobe
 ```
 
-The end-to-end tests use synthetic FCI-like files (`tests/synth_fci.py`). They check the engine against its own understanding of the file layout, so also do the real-data check above. Engine internals: [docs/ENGINE.md](docs/ENGINE.md).
-
-## Limitations
-
-Geostationary sweep axis y (MTG). HRFI support follows the file layout used by satpy and is tested with synthetic files only (satpy marks its own HRFI reading as beta). `--sunz` is a plain 1/cos correction (no Rayleigh or atmospheric correction), and the sun is computed for one time per slot (start + 5 min), while the instrument scans the disk over ~10 minutes.
-
 ## License
 
 MIT. Copyright (c) 2026 Michael Stamatis.
