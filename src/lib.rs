@@ -322,9 +322,22 @@ struct OutGrid {
     res_y: f64,
     width: usize,
     height: usize,
+    /// First column / row of this grid inside its parent grid (0 unless made by `window`).
+    /// Coordinates are computed from the parent's origin, so a window's pixels are exactly the parent's.
+    col0: usize,
+    row0: usize,
     geos: Geos,
 }
 impl OutGrid {
+    /// The part `row0..row0 + height`, `col0..col0 + width` of this grid.
+    #[cfg_attr(not(feature = "python"), allow(dead_code))]
+    fn window(&self, row0: usize, height: usize, col0: usize, width: usize) -> Res<Self> {
+        let inside = |lo: usize, n: usize, len: usize| n > 0 && lo.checked_add(n).is_some_and(|hi| hi <= len);
+        if !inside(row0, height, self.height) || !inside(col0, width, self.width) {
+            return Err(format!("window {height}x{width} at ({row0}, {col0}) is outside the {}x{} grid", self.height, self.width));
+        }
+        Ok(OutGrid { row0: self.row0 + row0, col0: self.col0 + col0, height, width, ..*self })
+    }
     fn check_bbox(b: &[f64; 4], max_lat: f64) -> Res<()> {
         let (w, s, e, n) = (b[0], b[1], b[2], b[3]);
         if !(w < e && s < n) {
@@ -346,7 +359,7 @@ impl OutGrid {
         let y_max = lat_to_y(b[3]);
         let width = (((lon_to_x(b[2]) - x_min) / res).round() as i64).max(1) as usize;
         let height = (((y_max - lat_to_y(b[1])) / res).round() as i64).max(1) as usize;
-        Ok(OutGrid { proj: Proj::Merc, x_min, y_max, res_x: res, res_y: res, width, height, geos: Geos::mtg() })
+        Ok(OutGrid { proj: Proj::Merc, x_min, y_max, res_x: res, res_y: res, width, height, col0: 0, row0: 0, geos: Geos::mtg() })
     }
     /// Lat-lon grid, `res` in degrees.
     fn latlon(b: [f64; 4], res: f64) -> Res<Self> {
@@ -354,7 +367,7 @@ impl OutGrid {
         Self::check_res(res)?;
         let width = (((b[2] - b[0]) / res).round() as i64).max(1) as usize;
         let height = (((b[3] - b[1]) / res).round() as i64).max(1) as usize;
-        Ok(OutGrid { proj: Proj::LatLon, x_min: b[0], y_max: b[3], res_x: res, res_y: res, width, height, geos: Geos::mtg() })
+        Ok(OutGrid { proj: Proj::LatLon, x_min: b[0], y_max: b[3], res_x: res, res_y: res, width, height, col0: 0, row0: 0, geos: Geos::mtg() })
     }
     /// Geostationary grid. `win` = scan-angle rectangle (xmin, xmax, ymin, ymax) to cover, or None
     /// for everything the satellite delivered. `res` in radians, or None for the native pixel grid
@@ -376,7 +389,7 @@ impl OutGrid {
         let (cx0, cx1, nx) = centres(g.x0, g.dx, g.ncols, lo_x, hi_x).ok_or_else(off_disk)?;
         let (cy0, cy1, ny) = centres(g.y0, g.dy, g.nrows, lo_y, hi_y).ok_or_else(off_disk)?;
         let (rx, ry) = (g.dx.abs(), g.dy.abs());
-        let mut og = OutGrid { proj: Proj::Geos, x_min: cx0 - rx / 2.0, y_max: cy1 + ry / 2.0, res_x: rx, res_y: ry, width: nx, height: ny, geos: *p };
+        let mut og = OutGrid { proj: Proj::Geos, x_min: cx0 - rx / 2.0, y_max: cy1 + ry / 2.0, res_x: rx, res_y: ry, width: nx, height: ny, col0: 0, row0: 0, geos: *p };
         if let Some(r) = res {
             Self::check_res(r)?;
             let (x1, y0) = (cx1 + rx / 2.0, cy0 - ry / 2.0);
@@ -390,11 +403,11 @@ impl OutGrid {
     }
     #[inline]
     fn x_of_col(&self, i: usize) -> f64 {
-        self.x_min + (i as f64 + 0.5) * self.res_x
+        self.x_min + ((self.col0 + i) as f64 + 0.5) * self.res_x
     }
     #[inline]
     fn y_of_row(&self, j: usize) -> f64 {
-        self.y_max - (j as f64 + 0.5) * self.res_y
+        self.y_max - ((self.row0 + j) as f64 + 0.5) * self.res_y
     }
     /// Longitude of a column centre (Merc / LatLon only).
     fn lon_of_col(&self, i: usize) -> f64 {
@@ -420,10 +433,10 @@ impl OutGrid {
     }
     fn extent_native(&self) -> [f64; 4] {
         [
-            self.x_min,
-            self.y_max - self.height as f64 * self.res_y,
-            self.x_min + self.width as f64 * self.res_x,
-            self.y_max,
+            self.x_min + self.col0 as f64 * self.res_x,
+            self.y_max - (self.row0 + self.height) as f64 * self.res_y,
+            self.x_min + (self.col0 + self.width) as f64 * self.res_x,
+            self.y_max - self.row0 as f64 * self.res_y,
         ]
     }
     /// Factor from grid units to CRS units (geos: radians -> metres).
@@ -437,7 +450,14 @@ impl OutGrid {
     /// GDAL-style geotransform in CRS units.
     fn geotransform(&self) -> [f64; 6] {
         let k = self.crs_scale();
-        [self.x_min * k, self.res_x * k, 0.0, self.y_max * k, 0.0, -self.res_y * k]
+        [
+            (self.x_min + self.col0 as f64 * self.res_x) * k,
+            self.res_x * k,
+            0.0,
+            (self.y_max - self.row0 as f64 * self.res_y) * k,
+            0.0,
+            -self.res_y * k,
+        ]
     }
     /// "EPSG:3857", "EPSG:4326", or a PROJ string for the geostationary view.
     fn crs(&self) -> String {
@@ -468,6 +488,11 @@ struct Grid {
     dx: f64,
     y0: f64,
     dy: f64,
+    /// Position of the stored data relative to the pixel at (x0, y0): 0 unless only a window of the
+    /// output is rendered. x0 / y0 stay those of the whole output, so rounding (and thus every
+    /// sampled pixel) is the same whether an image is rendered at once or window by window.
+    off_c: usize,
+    off_r: usize,
     data: Vec<f32>,
 }
 /// round() (half away from zero), exactly, but inlined.
@@ -481,8 +506,8 @@ impl Grid {
     /// Index of the nearest source pixel, -1 outside the grid.
     #[inline(always)]
     fn nearest_index(&self, x: f64, y: f64) -> i64 {
-        let c = round_ha((x - self.x0) / self.dx);
-        let r = round_ha((y - self.y0) / self.dy);
+        let c = round_ha((x - self.x0) / self.dx) - self.off_c as f64;
+        let r = round_ha((y - self.y0) / self.dy) - self.off_r as f64;
         if c < 0.0 || r < 0.0 || c >= self.ncols as f64 || r >= self.nrows as f64 {
             return -1;
         }
@@ -491,8 +516,8 @@ impl Grid {
     /// The 4 bilinear neighbours (-1 = outside) and weights; all -1 when more than half a pixel out.
     #[inline(always)]
     fn bilinear_taps(&self, x: f64, y: f64, ix: &mut [i64], wt: &mut [f64]) {
-        let fc = (x - self.x0) / self.dx;
-        let fr = (y - self.y0) / self.dy;
+        let fc = (x - self.x0) / self.dx - self.off_c as f64;
+        let fr = (y - self.y0) / self.dy - self.off_r as f64;
         if fc < -0.5 || fr < -0.5 || fc > self.ncols as f64 - 0.5 || fr > self.nrows as f64 - 0.5 {
             ix[..4].fill(-1);
             return;
@@ -818,6 +843,7 @@ mod ffi {
     pub const H5Z_FILTER_FLETCHER32: c_int = 3;
     extern "C" {
         pub fn H5open() -> herr_t;
+        pub fn H5PLprepend(path: *const c_char) -> herr_t;
         pub fn H5Eset_auto2(estack: hid_t, func: *const c_void, data: *mut c_void) -> herr_t;
         pub fn H5Fopen(name: *const c_char, flags: c_uint, fapl: hid_t) -> hid_t;
         pub fn H5Fclose(id: hid_t) -> herr_t;
@@ -1582,11 +1608,16 @@ fn compute_scan_window(p: &Geos, out: &OutGrid) -> ScanWindow {
     win
 }
 
+/// Reads the channels of one slot. `cull` gives the scan-angle area of the whole output. With `part`
+/// (the area of one window of that output) only the window's pixels are read. `meta_only` stops after
+/// the metadata pass: the grids then have their geometry but no data.
 fn load_slot(
     files: &[PathBuf],
     channels: &[&'static str],
     flip_x: bool,
     cull: Option<&dyn Fn(&Geos) -> ScanWindow>,
+    part: Option<&dyn Fn(&Geos) -> ScanWindow>,
+    meta_only: bool,
     hrfi: bool,
 ) -> Res<(Geos, HashMap<&'static str, Grid>, LoadStats)> {
     let t0 = Instant::now();
@@ -1635,13 +1666,15 @@ fn load_slot(
     st.hrfi = channels.iter().zip(&use_hr).filter(|(_, h)| **h).map(|(c, _)| *c).collect();
 
     // Needed scan-angle window, converted to the file's x convention.
-    let win = cull.map(|f| {
+    let to_file = |f: &dyn Fn(&Geos) -> ScanWindow| {
         let mut w = f(&params);
         if flip_x {
             (w.xmin, w.xmax) = (-w.xmax, -w.xmin);
         }
         w
-    });
+    };
+    let win = cull.map(to_file);
+    let part = part.map(to_file);
 
     // Lookup tables, de-duplicated (IR coefficients are usually identical across chunk files).
     let mut lut_keys: Vec<(Kind, Calib)> = Vec::new();
@@ -1698,8 +1731,7 @@ fn load_slot(
             }
         }
         // Crop to the rows/columns the output can sample (window + margin); full grid without a window.
-        let (mut r_lo, mut r_hi, mut c_lo, mut c_hi) = (0usize, total, 0usize, ncols); // half-open
-        if let Some(w) = &win {
+        let crop = |w: &ScanWindow| -> (usize, usize, usize, usize) {
             let pad = w.margin + 3.0 * dx.abs().max(dy.abs());
             let inside = |v: f64, lo: f64, hi: f64| !v.is_finite() || (v >= lo - pad && v <= hi + pad);
             let cols: Vec<usize> = (0..ncols).filter(|&c| w.any && inside(x_cols[c], w.xmin, w.xmax)).collect();
@@ -1715,14 +1747,23 @@ fn load_slot(
                 }
             }
             if cols.is_empty() || rows.0 == usize::MAX {
-                (r_lo, r_hi, c_lo, c_hi) = (0, 0, 0, 0);
+                (0, 0, 0, 0)
             } else {
-                (r_lo, r_hi, c_lo, c_hi) = (rows.0, rows.1, cols[0], cols[cols.len() - 1] + 1);
+                (rows.0, rows.1, cols[0], cols[cols.len() - 1] + 1)
+            }
+        };
+        let (mut r_lo, mut r_hi, mut c_lo, mut c_hi) = win.as_ref().map_or((0, total, 0, ncols), crop); // half-open
+        let (r_all, c_all) = (r_lo, c_lo); // origin of the whole output's crop
+        if let Some(w) = &part {
+            let p = crop(w);
+            (r_lo, r_hi, c_lo, c_hi) = (r_lo.max(p.0), r_hi.min(p.1), c_lo.max(p.2), c_hi.min(p.3));
+            if r_lo >= r_hi || c_lo >= c_hi {
+                (r_lo, r_hi, c_lo, c_hi) = (r_all, r_all, c_all, c_all);
             }
         }
         let (nr_c, nc_c) = (r_hi - r_lo, c_hi - c_lo);
         // Uninitialised allocation: every cell is written below (NaN for gaps between chunk files).
-        let n = nr_c * nc_c;
+        let n = if meta_only { 0 } else { nr_c * nc_c };
         let mut raw: Vec<MaybeUninit<f32>> = Vec::with_capacity(n);
         unsafe { raw.set_len(n) };
         let mut covered = vec![false; total];
@@ -1730,7 +1771,7 @@ fn load_slot(
             covered[metas[i].grid_row0..metas[i].grid_row0 + metas[i].nrows].fill(true);
         }
         for r in r_lo..r_hi {
-            if !covered[r] {
+            if !covered[r] && !meta_only {
                 raw[(r - r_lo) * nc_c..(r - r_lo + 1) * nc_c].fill(MaybeUninit::new(f32::NAN));
             }
         }
@@ -1739,15 +1780,24 @@ fn load_slot(
         let mut g = Grid {
             ncols: nc_c,
             nrows: nr_c,
-            x0: x0 + c_lo as f64 * dx,
+            x0: x0 + c_all as f64 * dx,
             dx,
-            y0: y0 + r_lo as f64 * dy,
+            y0: y0 + r_all as f64 * dy,
             dy,
+            off_c: c_lo - c_all,
+            off_r: r_lo - r_all,
             data,
         };
         ptrs.push(SendPtr(g.data.as_mut_ptr()));
         crops.push((r_lo, r_hi, c_lo, c_hi));
         grids.push(g);
+    }
+
+    if meta_only {
+        st.meta_s = t0.elapsed().as_secs_f64();
+        drop(metas); // close datasets before files
+        drop(open_files);
+        return Ok((params, channels.iter().copied().zip(grids).collect(), st));
     }
 
     // Work items: one per HDF5 chunk (or per row block for contiguous datasets) that overlaps the
@@ -2309,7 +2359,7 @@ fn render_many(
         .map(|g| {
             geoms
                 .iter()
-                .position(|h| h.ncols == g.ncols && h.nrows == g.nrows && h.x0 == g.x0 && h.dx == g.dx && h.y0 == g.y0 && h.dy == g.dy)
+                .position(|h| h.ncols == g.ncols && h.nrows == g.nrows && h.x0 == g.x0 && h.dx == g.dx && h.y0 == g.y0 && h.dy == g.dy && h.off_c == g.off_c && h.off_r == g.off_r)
                 .unwrap_or_else(|| {
                     geoms.push(g);
                     geoms.len() - 1
@@ -3156,7 +3206,7 @@ fn to_pixel(out: &OutGrid, lon: f64, lat: f64) -> Option<(f64, f64)> {
         Proj::LatLon => (lon, lat),
         Proj::Geos => out.geos.lonlat_to_scan(lon, lat)?,
     };
-    Some(((x - out.x_min) / out.res_x, (out.y_max - y) / out.res_y))
+    Some(((x - out.x_min) / out.res_x - out.col0 as f64, (out.y_max - y) / out.res_y - out.row0 as f64))
 }
 
 /// Rasterises polylines into an anti-aliased coverage mask (max-combined, so joints don't darken).
@@ -3675,6 +3725,8 @@ impl GridSpec {
         channels: &[&'static str],
         flip_x: bool,
         crop: bool,
+        part: Option<&OutGrid>,
+        meta_only: bool,
         hrfi: bool,
     ) -> Res<(Geos, HashMap<&'static str, Grid>, LoadStats)> {
         let fixed_cull = |p: &Geos| compute_scan_window(p, self.fixed.as_ref().expect("fixed grid"));
@@ -3685,7 +3737,9 @@ impl GridSpec {
             (true, None, Some(_)) => Some(&bbox_cull),
             (true, None, None) => None,
         };
-        load_slot(files, channels, flip_x, cull, hrfi)
+        let part_cull = |p: &Geos| compute_scan_window(p, part.expect("part_cull without a window"));
+        let part_cull: Option<&dyn Fn(&Geos) -> ScanWindow> = if part.is_some() { Some(&part_cull) } else { None };
+        load_slot(files, channels, flip_x, cull, part_cull, meta_only, hrfi)
     }
 
     /// The output grid of a loaded slot (geos grids follow the slot's source pixels).
@@ -4105,7 +4159,7 @@ fn execute_render(ra: &RenderArgs) -> Res<Vec<PathBuf>> {
         let t0 = Instant::now();
         let (params, grids, ls) = ra
             .spec
-            .load(&slot.files, &channels, ra.flip_x, ra.crop, ra.hrfi)
+            .load(&slot.files, &channels, ra.flip_x, ra.crop, None, false, ra.hrfi)
             .map_err(|e| format!("loading slot {} ({} files): {e}", slot.key, slot.files.len()))?;
         let read_s = t0.elapsed().as_secs_f64();
         let og = ra.spec.slot_grid(&params, &grids)?;
@@ -4203,19 +4257,56 @@ struct SlotImages {
 }
 
 #[cfg_attr(not(feature = "python"), allow(dead_code))]
-fn render_in_memory(ra: &RenderArgs) -> Res<SlotImages> {
+fn single_slot(ra: &RenderArgs) -> Res<Slot> {
     let mut slots = discover_slots(&ra.inputs)?;
     if slots.len() != 1 {
         let keys: Vec<&str> = slots.iter().map(|s| s.key.as_str()).collect();
         return Err(format!("the inputs hold {} slots ({}); render one slot at a time", slots.len(), keys.join(", ")));
     }
-    let slot = slots.pop().unwrap();
+    Ok(slots.pop().unwrap())
+}
+
+/// The output grid of a slot, from the metadata alone (no image data is read).
+#[cfg_attr(not(feature = "python"), allow(dead_code))]
+fn plan_slot_grid(ra: &RenderArgs) -> Res<OutGrid> {
+    let slot = single_slot(ra)?;
+    let (params, grids, _) = ra
+        .spec
+        .load(&slot.files, &job_channels(&ra.jobs), ra.flip_x, ra.crop, None, true, ra.hrfi)
+        .map_err(|e| format!("opening slot {} ({} files): {e}", slot.key, slot.files.len()))?;
+    ra.spec.slot_grid(&params, &grids)
+}
+
+/// Channels stored in a slot's files (FDHSI and, with `hrfi`, HRFI groups), in ALL_CHANNELS order.
+#[cfg_attr(not(feature = "python"), allow(dead_code))]
+fn channels_in(files: &[PathBuf], hrfi: bool) -> Res<Vec<&'static str>> {
+    h5_init();
+    let mut have = [false; ALL_CHANNELS.len()];
+    for f in files {
+        let fid = unsafe { ffi::H5Fopen(cstr(&f.to_string_lossy()).as_ptr(), ffi::H5F_ACC_RDONLY, ffi::H5P_DEFAULT) };
+        let file = Hid::new(fid, ffi::H5Fclose, "file").map_err(|_| format!("failed opening HDF5/NetCDF file: {}", f.display()))?;
+        for (k, ch) in ALL_CHANNELS.iter().enumerate() {
+            let has = |g: &str| h5_exists(file.id, &format!("data/{g}/measured/effective_radiance"));
+            have[k] = have[k] || has(ch) || (hrfi && has(&format!("{ch}_hr")));
+        }
+    }
+    Ok(ALL_CHANNELS.iter().zip(have).filter(|(_, h)| *h).map(|(c, _)| *c).collect())
+}
+
+/// Renders one slot. `part` = one window of the slot's output grid (see `OutGrid::window`): only the
+/// source pixels it needs are read, and the result equals that part of the whole image.
+#[cfg_attr(not(feature = "python"), allow(dead_code))]
+fn render_in_memory(ra: &RenderArgs, part: Option<OutGrid>) -> Res<SlotImages> {
+    let slot = single_slot(ra)?;
     let channels = job_channels(&ra.jobs);
     let (params, grids, stats) = ra
         .spec
-        .load(&slot.files, &channels, ra.flip_x, ra.crop, ra.hrfi)
+        .load(&slot.files, &channels, ra.flip_x, ra.crop, part.as_ref(), false, ra.hrfi)
         .map_err(|e| format!("loading slot {} ({} files): {e}", slot.key, slot.files.len()))?;
-    let og = ra.spec.slot_grid(&params, &grids)?;
+    let og = match part {
+        Some(g) => g,
+        None => ra.spec.slot_grid(&params, &grids)?,
+    };
     let sun = slot.start.as_deref().and_then(|s| Sun::at(s, 300.0));
     let ts = format_timestamp(&slot.start, &slot.key);
     let overlay = ra.overlay.build(&og)?;
@@ -4312,7 +4403,7 @@ mod tests {
     use super::*;
 
     fn grid(ncols: usize, nrows: usize, x0: f64, dx: f64, y0: f64, dy: f64, data: Vec<f32>) -> Grid {
-        Grid { ncols, nrows, x0, dx, y0, dy, data }
+        Grid { ncols, nrows, x0, dx, y0, dy, off_c: 0, off_r: 0, data }
     }
 
     // ---- calibration ----

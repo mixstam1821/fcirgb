@@ -79,7 +79,7 @@ jobs:
       - run: pip install dist/*.whl -r requirements-dev.txt
       - run: python -c "import fcirgb; print(fcirgb.__version__)"
       # The CLI comparisons use the `fcirgb` command the wheel installs (same code as the binary).
-      - run: FCIRGB_BIN="$(which fcirgb)" pytest -q tests/test_python.py
+      - run: FCIRGB_BIN="$(which fcirgb)" pytest -q tests/test_python.py tests/test_xarray.py
 
   publish:
     if: startsWith(github.ref, 'refs/tags/v')

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.0
+* xarray engine: `xr.open_dataset(path, engine="fcirgb", channels=..., bbox=..., proj=..., res=...)` returns a lazy, calibrated Dataset `(time, y, x)` with CF georeferencing; several slots become one `time` axis; works with dask. Needs `pip install "fcirgb[xarray]"`. See docs/XARRAY.md.
+* Accessor `ds.fci`: `rgb()`, `regrid()`, `load()` (all variables in one pass), `sel_lonlat()`, `add_lonlat()`, `grid`.
+* Engine: any window of an output can be rendered on its own, reading only the pixels it needs. The result is identical to that part of the whole image.
+* FCIDECOMP (JPEG-LS) files can be read when `hdf5plugin` is installed (`pip install "fcirgb[fcidecomp]"`). They take the slower HDF5 path, not the parallel one.
+* `benchmarks/xarray_worth_it.py`: compares the engine with plain xarray and satpy on your own slot and gives a verdict.
+* CLI and `fcirgb.render()` output unchanged.
+
 ## Unreleased
 * Python module (PyO3, built with maturin): `fcirgb.render()` returns composites and calibrated channels as NumPy arrays with their georeferencing (`Scene`, `Product`, `GridInfo` with `lonlat()` / `rowcol()` / `to_xarray()`); `render_to_files()` writes files exactly like the CLI; `iter_render()`, `find_slots()`, `recipes()`, `info()`, vectorised `lonlat_to_scan()` / `scan_to_lonlat()`; `pip install` also installs the `fcirgb` command. GIL released, no array copies, abi3 wheels (CPython >= 3.9). See docs/PYTHON.md.
 * Code split into a library (`src/lib.rs`) and a thin binary (`src/main.rs`); `run_render` split into reusable parts shared with Python. CLI output byte-identical.

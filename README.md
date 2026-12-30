@@ -286,6 +286,19 @@ fcirgb.render_to_files("airmass", "./archive", out_dir="out", animation="gif", r
 
 The GIL is released while Rust works, the arrays are not copied, and the results are pixel-identical to the CLI's files. Full guide (install, API, examples, wheels, PyPI): [docs/PYTHON.md](docs/PYTHON.md). Interactive Bokeh plots and a live dashboard that switches composites: [examples/bokeh](examples/bokeh/README.md).
 
+### xarray
+
+```python
+import xarray as xr                                   # pip install "fcirgb[xarray]"
+
+ds = xr.open_dataset("slots/", engine="fcirgb", channels=["ir_105", "wv_63"], bbox=(19, 34, 29, 42))
+ds.ir_105.isel(time=0).plot()                         # lazy: reads only what you index
+ds.fci.rgb("dust")                                    # RGB on the same grid
+ds.fci.regrid("latlon", res=2)                        # another projection, from the original pixels
+```
+
+Guide: [docs/XARRAY.md](docs/XARRAY.md). Notebook with 30+ examples, from easy to advanced: [examples/notebooks/fcirgb_tutorial.ipynb](examples/notebooks/fcirgb_tutorial.ipynb). To see whether it pays off on your data and machine: `python benchmarks/xarray_worth_it.py SLOT_FOLDER`.
+
 ### Other commands
 
 ```bash

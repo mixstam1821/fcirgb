@@ -4,4 +4,8 @@ netCDF4
 pyproj
 pytest
 rasterio   # GeoTIFF / world-file tests (read back with GDAL)
+xarray     # engine="fcirgb" and ds.fci (tests/test_xarray.py)
+dask
+h5py
+hdf5plugin # FCIDECOMP test
 pvlib      # independent sun position for the --sunz test

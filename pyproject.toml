@@ -34,7 +34,8 @@ classifiers = [
 ]
 
 [project.optional-dependencies]
-xarray = ["xarray"]
+xarray = ["xarray>=2024.1"]
+fcidecomp = ["hdf5plugin>=4.4"]       # only for JPEG-LS (FCIDECOMP) compressed files
 test = ["pytest", "netCDF4", "pyproj", "pillow", "rasterio"]
 
 [project.urls]
@@ -44,6 +45,10 @@ Documentation = "https://github.com/mixstam1821/fcirgb/blob/main/docs/PYTHON.md"
 [project.scripts]
 # `pip install fcirgb` also gives you the `fcirgb` command (same code as the Rust binary).
 fcirgb = "fcirgb:main"
+
+[project.entry-points."xarray.backends"]
+# xr.open_dataset(path, engine="fcirgb")  (docs/XARRAY.md)
+fcirgb = "fcirgb.xarray_backend:FcirgbBackendEntrypoint"
 
 [tool.maturin]
 python-source = "python"                 # the pure-Python part lives in python/fcirgb/

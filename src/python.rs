@@ -72,13 +72,15 @@ fn render_arrays<'py>(py: Python<'py>, args: Vec<String>, quiet: bool) -> PyResu
         .detach(|| {
             locked(quiet, || {
                 let ra = parse_render_args(&args)?;
-                with_threads(ra.threads, || render_in_memory(&ra))
+                with_threads(ra.threads, || render_in_memory(&ra, None))
             })
         })
         .map_err(to_py)?;
-    let og = si.og;
-    let (w, h) = (og.width, og.height);
+    slot_images_dict(py, si)
+}
 
+fn grid_dict<'py>(py: Python<'py>, og: &OutGrid) -> PyResult<Bound<'py, PyDict>> {
+    let (w, h) = (og.width, og.height);
     let grid = PyDict::new(py);
     grid.set_item("proj", proj_name(og.proj))?;
     grid.set_item("crs", og.crs())?;
@@ -89,6 +91,14 @@ fn render_arrays<'py>(py: Python<'py>, args: Vec<String>, quiet: bool) -> PyResu
     grid.set_item("bounds", if og.proj == Proj::Geos { None } else { Some(og.bounds().to_vec()) })?;
     let g = og.geos;
     grid.set_item("geos", (g.h, g.a, g.b, g.lon0))?;
+    // Exact origin and pixel size in the engine's own units, to be handed back to render_window.
+    grid.set_item("native", (og.x_min, og.y_max, og.res_x, og.res_y))?;
+    Ok(grid)
+}
+
+fn slot_images_dict(py: Python<'_>, si: SlotImages) -> PyResult<Bound<'_, PyDict>> {
+    let grid = grid_dict(py, &si.og)?;
+    let (w, h) = (si.og.width, si.og.height);
 
     let stats = PyDict::new(py);
     let st = &si.stats;
@@ -121,6 +131,69 @@ fn render_arrays<'py>(py: Python<'py>, args: Vec<String>, quiet: bool) -> PyResu
     out.set_item("stats", stats)?;
     out.set_item("products", products)?;
     Ok(out)
+}
+
+/// The output grid that `render_arrays(args)` would use, from the files' metadata only.
+#[pyfunction]
+fn plan_grid(py: Python<'_>, args: Vec<String>) -> PyResult<Bound<'_, PyDict>> {
+    let og = py.detach(|| locked(true, || plan_slot_grid(&parse_render_args(&args)?))).map_err(to_py)?;
+    grid_dict(py, &og)
+}
+
+/// Renders one window of a grid returned by `plan_grid` for the same `args`; reads only what the
+/// window needs. `native` = grid["native"], `shape` = (height, width) and `geos` = grid["geos"] of the
+/// whole grid; `window` = (row0, rows, col0, columns). Returns the same dict as `render_arrays`.
+#[pyfunction]
+fn render_window(
+    py: Python<'_>,
+    args: Vec<String>,
+    native: (f64, f64, f64, f64),
+    shape: (usize, usize),
+    geos: (f64, f64, f64, f64),
+    window: (usize, usize, usize, usize),
+) -> PyResult<Bound<'_, PyDict>> {
+    let si = py
+        .detach(|| {
+            locked(true, || {
+                let ra = parse_render_args(&args)?;
+                let whole = OutGrid {
+                    proj: ra.spec.proj,
+                    x_min: native.0,
+                    y_max: native.1,
+                    res_x: native.2,
+                    res_y: native.3,
+                    height: shape.0,
+                    width: shape.1,
+                    col0: 0,
+                    row0: 0,
+                    geos: Geos { h: geos.0, a: geos.1, b: geos.2, lon0: geos.3 },
+                };
+                let part = whole.window(window.0, window.1, window.2, window.3)?;
+                with_threads(ra.threads, || render_in_memory(&ra, Some(part)))
+            })
+        })
+        .map_err(to_py)?;
+    slot_images_dict(py, si)
+}
+
+/// Channels stored in the files of one slot.
+#[pyfunction]
+#[pyo3(signature = (files, hrfi = true))]
+fn slot_channels(py: Python<'_>, files: Vec<std::path::PathBuf>, hrfi: bool) -> PyResult<Vec<&'static str>> {
+    py.detach(|| locked(true, || channels_in(&files, hrfi))).map_err(to_py)
+}
+
+/// Adds a folder to the places where HDF5 looks for filter plugins (e.g. FCIDECOMP / JPEG-LS).
+#[pyfunction]
+fn add_plugin_path(py: Python<'_>, path: String) -> PyResult<()> {
+    py.detach(|| {
+        locked(true, || {
+            h5_init();
+            let c = std::ffi::CString::new(path).map_err(|e| e.to_string())?;
+            if unsafe { ffi::H5PLprepend(c.as_ptr()) } < 0 { Err("H5PLprepend failed".into()) } else { Ok(()) }
+        })
+    })
+    .map_err(to_py)
 }
 
 /// Slots found in the inputs (files and/or folders), in time order.
@@ -221,6 +294,10 @@ fn _fcirgb(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(py_cli_main, m)?)?;
     m.add_function(wrap_pyfunction!(render_files, m)?)?;
     m.add_function(wrap_pyfunction!(render_arrays, m)?)?;
+    m.add_function(wrap_pyfunction!(plan_grid, m)?)?;
+    m.add_function(wrap_pyfunction!(render_window, m)?)?;
+    m.add_function(wrap_pyfunction!(slot_channels, m)?)?;
+    m.add_function(wrap_pyfunction!(add_plugin_path, m)?)?;
     m.add_function(wrap_pyfunction!(find_slots, m)?)?;
     m.add_function(wrap_pyfunction!(recipes, m)?)?;
     m.add_function(wrap_pyfunction!(info, m)?)?;

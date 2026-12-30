@@ -14,6 +14,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -r requirements-dev.txt
-      # Python module (PyO3, see docs/PYTHON.md); without it tests/test_python.py is skipped.
-      - run: pip install . xarray
+      # Python module (PyO3, see docs/PYTHON.md); without it tests/test_python.py and
+      # tests/test_xarray.py are skipped.
+      - run: pip install .
       - run: pytest -q

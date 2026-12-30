@@ -15,7 +15,10 @@ Quick start::
     # Or write PNG / GeoTIFF / GIF files exactly like the CLI:
     fcirgb.render_to_files("dust,airmass", "path/to/slot", out_dir="out", coastlines=True)
 
-See docs/PYTHON.md for the full guide.
+    # Or lazily, as an xarray Dataset (needs xarray):
+    xr.open_dataset("path/to/slots", engine="fcirgb", channels=["ir_105"], bbox=(10, 30, 45, 50))
+
+See docs/PYTHON.md and docs/XARRAY.md for the full guides.
 """
 
 from __future__ import annotations
@@ -57,6 +60,23 @@ Inputs = Union[PathLike, Sequence[PathLike]]
 Color = Union[str, Sequence[int]]
 
 _MERC_R = 6378137.0
+
+
+def _find_hdf5_plugins() -> None:
+    """Lets the engine read FCIDECOMP (JPEG-LS) files when the ``hdf5plugin`` package is installed.
+
+    Only looks up its folder: hdf5plugin (and with it h5py) is not imported.
+    """
+    from importlib.util import find_spec
+
+    spec = find_spec("hdf5plugin")
+    for root in (spec.submodule_search_locations or []) if spec else []:
+        path = os.path.join(root, "plugins")
+        if os.path.isdir(path):
+            _fcirgb.add_plugin_path(path)
+
+
+_find_hdf5_plugins()
 
 
 # ---------------------------------------------------------------------------
