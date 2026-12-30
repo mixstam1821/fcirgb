@@ -29,7 +29,7 @@ fcirgb render dust ./slot -o out/
 
 Originally, it was created to be used by [Xenia](https://github.com/mixstam1821/xenia) to build the png images in Mercator projection in order to be correctly placed on the 3D globe. Now, after all improvements and additions, it works on its own.
 
-- Showcases where fcirgb is used as an engine in xarray: https://mixstam1821.github.io/fcirgb/fcirgb_xarray_cookbook_final.html
+- Showcases where fcirgb is used as an engine in xarray: https://mixstam1821.github.io/fcirgb-docs/fcirgb_xarray_cookbook_final.html
 - Download the HTML and see the full fcirgb Python showcase: https://zenodo.org/records/25285206
 
 ---
