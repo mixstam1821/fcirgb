@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Is `xr.open_dataset(..., engine="fcirgb")` worth using?  One script, one verdict.
 
-    pip install "fcirgb[xarray]" h5netcdf h5py pyproj         # + satpy pyresample  (recommended)
+    pip install "fcirgb[xarray]" h5netcdf h5py pyproj         # + netCDF4 satpy pyresample  (recommended)
     python benchmarks/xarray_worth_it.py /path/to/one/slot     # a folder with the .nc files of one slot
     python benchmarks/xarray_worth_it.py                       # no data: writes a synthetic full-disk slot
 
@@ -348,7 +348,7 @@ def main() -> int:
 
         import fcirgb
     except ImportError as e:
-        print(f'{e}. Install with: pip install "fcirgb[xarray]" h5netcdf h5py pyproj satpy pyresample')
+        print(f'{e}. Install with: pip install "fcirgb[xarray]" h5netcdf h5py pyproj netCDF4 satpy pyresample')
         return 2
     if "fcirgb" not in xarray.backends.list_engines():
         print("the installed fcirgb has no xarray engine: version 0.8.0 or later is needed")

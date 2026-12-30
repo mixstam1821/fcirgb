@@ -72,7 +72,7 @@ Reads of one process run one after another, because libhdf5 is not thread-safe; 
 ## Is it worth it for you?
 
 ```bash
-pip install h5netcdf h5py pyproj satpy pyresample
+pip install h5netcdf h5py pyproj netCDF4 satpy pyresample
 python benchmarks/xarray_worth_it.py /path/to/one/slot
 ```
 

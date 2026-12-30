@@ -13,6 +13,7 @@
 One binary, written in Rust: no Python, no satpy, no server needed. The same engine is also a Python package (see [Python](#python)). Point it at a folder of FCI `.nc` files and choose a composite such as `dust` or `airmass`, or a single channel such as `ir_105`.
 
 * **Fast:** a full-disk dust composite in about 0.3 s, and three composites in about 0.6 s. That is roughly 80–115× faster than satpy's nearest-neighbour resampler, with 4–7× less memory (see [Benchmarks](#benchmarks)).
+* **Works in xarray:** `xr.open_dataset(folder, engine="fcirgb")` gives a lazy, calibrated dataset, 17–20× faster than plain xarray (see [xarray](#xarray)).
 * **Projections:** Web-Mercator (for web maps), lat/lon, or the satellite's own geostationary view with no resampling.
 * **Formats:** PNG (optionally with a world file) or GeoTIFF that opens directly in QGIS and GDAL.
 * **Daytime composites:** optional solar-zenith correction, and blending into a night composite across the day/night line.
@@ -87,6 +88,24 @@ The optimized C++ port stays in `benchmarks/` as a reference and as a check that
 ```bash
 SLOT="/path/to/unzipped/slot" bash benchmarks/benchmark.sh
 ```
+
+### xarray engine vs plain xarray and satpy
+
+One real FDHSI slot (25 December 2026, 10:20 UTC), Europe (`-10,30,40,60`), channels IR 8.7 / 10.5 / 12.3. Median of 5 runs with files cached, on a laptop with an Intel i7-1255U (12 threads), Python 3.14, fcirgb 0.8.0.
+
+| Job | `fcirgb.render()` | xarray, `engine="fcirgb"` | Plain xarray ¹ | satpy ² |
+|---|---:|---:|---:|---:|
+| Load 3 calibrated channels | 0.107 s, 0.17 GB | 0.128 s, 0.32 GB | 2.51 s, 0.33 GB | 4.39 s, 1.67 GB |
+| Regrid them to 0.02° lon/lat | 0.147 s, 0.17 GB | 0.206 s, 0.35 GB | 3.47 s, 0.61 GB | 8.92 s, 2.11 GB |
+| Dust RGB on that grid | 0.138 s, 0.17 GB | 0.194 s, 0.32 GB | 3.51 s, 0.71 GB | 6.82 s, 2.13 GB |
+| One pixel of one channel | 0.087 s, 0.11 GB | 0.088 s, 0.24 GB | 0.88 s, 0.23 GB | – |
+
+¹ xarray + h5netcdf, calibration in NumPy, nearest-pixel lookup with pyproj.
+² Nearest neighbour. Measured with dask's **single-threaded** scheduler, because the netCDF4 wheel crashed with dask threads on this machine. satpy may be faster where threads work, so don't read this column as its best case.
+
+**Result.** The xarray engine is 17–20× faster than plain xarray for loading, regridding and RGBs, and 10× faster for a single pixel. The regridded values are the same as with plain xarray (100% within 0.1 K). 90% of satpy's values are too; its KD-tree search picks a neighbouring pixel for the rest.
+
+Try it on your own slot: `python benchmarks/xarray_worth_it.py SLOT_FOLDER` ([full report](benchmarks/xarray_results.md)).
 
 ---
 
