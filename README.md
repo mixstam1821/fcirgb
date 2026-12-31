@@ -140,8 +140,8 @@ fcirgb --version
 
 **Prebuilt binary (Linux x86_64)** - Download from Releases, then:
 ```bash
-  tar xzf fcirgb-v0.7.0-x86_64-linux.tar.gz
-  ./fcirgb-v0.7.0-x86_64-linux/fcirgb --version
+  tar xzf fcirgb-v0.8.0-x86_64-linux.tar.gz
+  ./fcirgb-v0.8.0-x86_64-linux/fcirgb --version
 ```
 
 ---
@@ -394,7 +394,7 @@ Row 0 is north. Off-disk and missing pixels are transparent (or NaN). The pixel 
 | `fcirgb:composite` / `fcirgb_composite` | `dust`, `natural_color+night_microphysics`, `ir_105` |
 | `fcirgb:slot` / `fcirgb_slot` | `20260612T140000` |
 | `fcirgb:units` / `fcirgb_units` | single channels only: `brightness temperature K` or `reflectance %` |
-| `fcirgb:version` / `fcirgb_version` | `0.7.0` |
+| `fcirgb:version` / `fcirgb_version` | `0.8.0` |
 
 GeoTIFF keys use `_` because GDAL treats `:` as a separator. Read them in Python with:
 
